@@ -1,0 +1,653 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>JWT Visual Lab — MonkeyPatching</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Syne:wght@700;800&display=swap" rel="stylesheet"/>
+<style>
+  :root {
+    --green: #00ff88;
+    --red: #ff4f4f;
+    --yellow: #ffd93d;
+    --blue: #4f9eff;
+    --bg: #080808;
+    --card: #111111;
+    --border: #1e1e1e;
+    --text: #c8c8c8;
+    --muted: #555;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'JetBrains Mono', monospace;
+    min-height: 100vh;
+    padding: 24px 16px 60px;
+  }
+  /* Animated background grid */
+  body::before {
+    content: '';
+    position: fixed; inset: 0;
+    background-image:
+      linear-gradient(rgba(0,255,136,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,255,136,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .wrap { max-width: 740px; margin: 0 auto; position: relative; z-index: 1; }
+
+  /* Header */
+  .header { text-align: center; margin-bottom: 32px; }
+  .header h1 {
+    font-family: 'Syne', sans-serif;
+    font-size: clamp(24px, 5vw, 36px);
+    font-weight: 800;
+    color: #fff;
+    letter-spacing: -1px;
+  }
+  .header h1 span { color: var(--green); }
+  .header p { color: var(--muted); font-size: 12px; margin-top: 6px; }
+  .badge {
+    display: inline-block;
+    background: #0a1a0a;
+    border: 1px solid #00ff8833;
+    color: var(--green);
+    font-size: 10px;
+    padding: 3px 10px;
+    border-radius: 20px;
+    margin-top: 8px;
+    letter-spacing: 1px;
+  }
+
+  /* Step Nav */
+  .steps {
+    display: flex; gap: 6px; flex-wrap: wrap;
+    justify-content: center; margin-bottom: 28px;
+  }
+  .step-btn {
+    padding: 7px 14px; border-radius: 20px; border: 1px solid var(--border);
+    background: var(--card); color: var(--muted);
+    font-family: inherit; font-size: 11px; cursor: pointer;
+    transition: all 0.2s;
+  }
+  .step-btn:hover { border-color: var(--green); color: var(--text); }
+  .step-btn.active {
+    background: var(--green); color: #000;
+    border-color: var(--green); font-weight: 700;
+  }
+
+  /* Card */
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px; padding: 24px;
+    margin-bottom: 16px;
+    animation: fadeUp 0.3s ease;
+  }
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(12px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+  .card-title {
+    font-family: 'Syne', sans-serif;
+    color: var(--green); font-size: 15px;
+    font-weight: 700; margin-bottom: 18px;
+    border-bottom: 1px solid #1a2a1a; padding-bottom: 10px;
+  }
+
+  /* Field */
+  .field { margin-bottom: 14px; }
+  .field label { display: block; font-size: 11px; color: var(--muted); margin-bottom: 5px; }
+  .field input, .field select {
+    width: 100%; background: #0a0a0a;
+    border: 1px solid var(--border); border-radius: 6px;
+    padding: 9px 12px; color: var(--text);
+    font-family: inherit; font-size: 12px;
+    transition: border-color 0.2s;
+  }
+  .field input:focus, .field select:focus {
+    outline: none; border-color: var(--green);
+  }
+
+  /* Button */
+  .btn {
+    padding: 10px 20px; border: none; border-radius: 8px;
+    font-family: inherit; font-size: 12px; font-weight: 700;
+    cursor: pointer; transition: all 0.2s; margin-top: 14px;
+  }
+  .btn-primary { background: var(--green); color: #000; }
+  .btn-primary:hover { background: #00cc6a; transform: translateY(-1px); }
+  .btn-danger { background: #1a0808; color: var(--red); border: 1px solid #ff4f4f44; }
+  .btn-danger:hover { background: #2a1010; }
+  .btn-ghost { background: #0a1a0a; color: var(--green); border: 1px solid #00ff8833; }
+  .btn-ghost:hover { background: #0f2a0f; }
+  .btn-row { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
+
+  /* Token display */
+  .token-box {
+    background: #0a0a0a; border: 1px solid var(--border);
+    border-radius: 8px; padding: 14px;
+    word-break: break-all; font-size: 11px; line-height: 1.9;
+  }
+  .part-h { color: #ff6b6b; }
+  .part-p { color: var(--yellow); }
+  .part-s { color: #6bcb77; }
+  .dot { color: var(--muted); }
+
+  .legend { display: flex; gap: 18px; margin-top: 8px; font-size: 11px; flex-wrap: wrap; }
+  .legend span { display: flex; align-items: center; gap: 5px; }
+  .dot-r { width:8px; height:8px; border-radius:50%; background:#ff6b6b; display:inline-block; }
+  .dot-y { width:8px; height:8px; border-radius:50%; background:var(--yellow); display:inline-block; }
+  .dot-g { width:8px; height:8px; border-radius:50%; background:#6bcb77; display:inline-block; }
+
+  /* Decoded boxes */
+  .decoded-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 16px 0; }
+  @media(max-width:500px) { .decoded-grid { grid-template-columns: 1fr; } }
+  .decoded-box {
+    background: #0a0a0a; border-radius: 8px; padding: 12px;
+  }
+  .decoded-box .db-title { font-size: 11px; margin-bottom: 8px; font-weight: 700; }
+  .decoded-box pre { font-size: 10px; color: var(--muted); line-height: 1.7; white-space: pre-wrap; }
+
+  /* Analogy card */
+  .analogy {
+    background: #0a0a0a; border-radius: 8px;
+    padding: 14px; margin-bottom: 10px;
+  }
+  .analogy-title { color: #fff; font-weight: 700; margin-bottom: 5px; font-size: 13px; }
+  .analogy-desc { color: var(--muted); font-size: 12px; line-height: 1.7; }
+
+  /* Info box */
+  .info-box {
+    border-radius: 8px; padding: 14px; margin-top: 14px; font-size: 12px;
+  }
+  .info-green { background: #0a1a0a; border: 1px solid #00ff8833; }
+  .info-red   { background: #1a0808; border: 1px solid #ff4f4f44; }
+  .info-yellow{ background: #1a1400; border: 1px solid #ffd93d44; }
+  .info-blue  { background: #080e1a; border: 1px solid #4f9eff44; }
+
+  .result-title { font-size: 15px; font-weight: 700; margin-bottom: 8px; }
+
+  /* Code block */
+  .code-block {
+    background: #0a0a0a; border: 1px solid var(--border);
+    border-radius: 8px; padding: 18px;
+    font-size: 12px; line-height: 1.9;
+    overflow-x: auto; white-space: pre;
+    color: var(--text);
+  }
+  .c-kw { color: #c792ea; }
+  .c-fn { color: #82aaff; }
+  .c-str { color: #c3e88d; }
+  .c-cm { color: #546e7a; font-style: italic; }
+  .c-num { color: var(--yellow); }
+
+  .hint { color: var(--muted); font-size: 11px; margin-bottom: 12px; }
+
+  /* Experiment list */
+  .exp-list { line-height: 2.2; color: var(--muted); font-size: 12px; }
+  .exp-list b { color: var(--text); }
+
+  /* Tamper warning */
+  .tamper-warn {
+    background: #1a0808; border: 1px solid #ff4f4f44;
+    border-radius: 8px; padding: 10px 14px;
+    font-size: 12px; color: var(--red); margin-bottom: 14px;
+    animation: pulse 1s ease infinite alternate;
+  }
+  @keyframes pulse { from { opacity:0.8; } to { opacity:1; } }
+
+  /* Flow diagram */
+  .flow {
+    display: flex; align-items: center; gap: 0;
+    flex-wrap: wrap; margin: 14px 0; font-size: 11px;
+  }
+  .flow-item {
+    background: #0a0a0a; border: 1px solid var(--border);
+    border-radius: 6px; padding: 8px 12px; color: var(--text);
+    text-align: center; min-width: 80px;
+  }
+  .flow-arrow { color: var(--green); padding: 0 6px; font-size: 14px; }
+
+  footer {
+    text-align: center; margin-top: 40px;
+    color: var(--muted); font-size: 11px;
+  }
+  footer a { color: var(--green); text-decoration: none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- Header -->
+  <div class="header">
+    <h1>🔐 JWT <span>Visual</span> Lab</h1>
+    <p>Dekho · Samjho · Karo — Neuroplastic Learning</p>
+    <div class="badge">MonkeyPatching</div>
+  </div>
+
+  <!-- Step Nav -->
+  <div class="steps">
+    <button class="step-btn active" onclick="goStep(0)">🧠 Concept</button>
+    <button class="step-btn" onclick="goStep(1)">🔐 Token Banao</button>
+    <button class="step-btn" onclick="goStep(2)">🔍 Token Todho</button>
+    <button class="step-btn" onclick="goStep(3)">✅ Verify Karo</button>
+    <button class="step-btn" onclick="goStep(4)">⚡ Live Code</button>
+  </div>
+
+  <!-- STEP 0: Concept -->
+  <div id="step0" class="step-panel">
+    <div class="card">
+      <div class="card-title">🧠 JWT Kya Hai? — Real Life Se Samjho</div>
+
+      <div class="analogy">
+        <div class="analogy-title">🎫 Railway Ticket = JWT</div>
+        <div class="analogy-desc">Jab tum login karte ho, server tumhe ek "ticket" deta hai (JWT). Har baar kuch maangne par yahi ticket dikhate ho. Server har baar database check nahi karta — sirf ticket verify karta hai. Fast aur efficient!</div>
+      </div>
+      <div class="analogy">
+        <div class="analogy-title">📦 3 Hisse = Header · Payload · Signature</div>
+        <div class="analogy-desc">Socho ek sealed envelope: <b style="color:#ff6b6b">Header</b> = envelope ka type, <b style="color:var(--yellow)">Payload</b> = andar ka letter (user data), <b style="color:#6bcb77">Signature</b> = wax seal (proof ki kisi ne tampering nahi ki).</div>
+      </div>
+      <div class="analogy">
+        <div class="analogy-title">🔏 Secret Key = Sirf Server Ki Chabi</div>
+        <div class="analogy-desc">Sirf server ke paas woh special stamp hai. Agar koi token todh ke payload change kare, signature match nahi karega — <b style="color:var(--red)">PAKDA GAYA!</b></div>
+      </div>
+
+      <div class="info-box info-blue" style="margin-top:16px;">
+        <div style="color:var(--blue); margin-bottom:8px; font-weight:700;">📐 JWT Flow:</div>
+        <div class="flow">
+          <div class="flow-item">Login</div>
+          <div class="flow-arrow">→</div>
+          <div class="flow-item">Server<br>Token Banata hai</div>
+          <div class="flow-arrow">→</div>
+          <div class="flow-item">Client<br>Token Store</div>
+          <div class="flow-arrow">→</div>
+          <div class="flow-item">Request<br>+Token</div>
+          <div class="flow-arrow">→</div>
+          <div class="flow-item" style="color:var(--green)">✅ Access</div>
+        </div>
+      </div>
+
+      <button class="btn btn-primary" onclick="goStep(1)">Chalte hain → Token Banao 🚀</button>
+    </div>
+  </div>
+
+  <!-- STEP 1: Token Banao -->
+  <div id="step1" class="step-panel" style="display:none">
+    <div class="card">
+      <div class="card-title">🔐 Step 1: jwt.encode() — Token Banao</div>
+      <p class="hint">Python mein: <code style="color:var(--green)">token = jwt.encode(payload, secret, algorithm="HS256")</code></p>
+
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
+        <div class="field">
+          <label>👤 User ID (sub)</label>
+          <input type="text" id="userId" value="rakesh123"/>
+        </div>
+        <div class="field">
+          <label>🎭 Role</label>
+          <input type="text" id="role" value="admin"/>
+        </div>
+        <div class="field">
+          <label>🔑 Secret Key</label>
+          <input type="password" id="secret" value="mera_secret_key_32chars_long!!"/>
+        </div>
+        <div class="field">
+          <label>⏰ Expiry (hours)</label>
+          <input type="number" id="expHours" value="1" min="0" max="720"/>
+        </div>
+      </div>
+
+      <div class="info-box info-green" id="payloadPreview" style="margin-top:4px;">
+        <div style="color:var(--green); margin-bottom:6px; font-size:11px;">📦 Payload jo token mein jayega:</div>
+        <pre id="payloadJson" style="font-size:11px; color:var(--muted); line-height:1.8;"></pre>
+      </div>
+
+      <button class="btn btn-primary" onclick="generateToken()">🔐 jwt.encode() → Token Banao</button>
+    </div>
+  </div>
+
+  <!-- STEP 2: Token Todho -->
+  <div id="step2" class="step-panel" style="display:none">
+    <div class="card">
+      <div class="card-title">🔍 Step 2: Token ke 3 Hisse Dekho</div>
+
+      <div id="tamperWarn" class="tamper-warn" style="display:none">
+        ⚠️ Token tamper ho gaya! Role change ho gaya. Ab verify karo — pakda jayega!
+      </div>
+
+      <div style="margin-bottom:14px;">
+        <div style="font-size:11px; color:var(--muted); margin-bottom:8px;">🎫 Tumhara JWT Token:</div>
+        <div class="token-box" id="tokenDisplay">—</div>
+        <div class="legend">
+          <span><i class="dot-r"></i> Header</span>
+          <span><i class="dot-y"></i> Payload</span>
+          <span><i class="dot-g"></i> Signature</span>
+        </div>
+      </div>
+
+      <div class="decoded-grid" id="decodedGrid" style="display:none">
+        <div class="decoded-box">
+          <div class="db-title" style="color:#ff6b6b;">🔴 Header</div>
+          <pre id="decodedHeader"></pre>
+        </div>
+        <div class="decoded-box">
+          <div class="db-title" style="color:var(--yellow);">🟡 Payload</div>
+          <pre id="decodedPayload"></pre>
+        </div>
+      </div>
+
+      <div class="btn-row">
+        <button class="btn btn-primary" onclick="decodeToken()">🔍 Andar Dekho (decode)</button>
+        <button class="btn btn-danger" onclick="tamperToken()">😈 Token Tamper Karo</button>
+        <button class="btn btn-ghost" id="toVerifyBtn" style="display:none" onclick="goStep(3)">Verify Karo →</button>
+      </div>
+
+      <div class="info-box info-blue" style="margin-top:16px; font-size:11px;">
+        <b style="color:var(--blue);">💡 Yaad karo:</b> Payload <b>encrypted nahi</b> hota — sirf encoded hai (Base64). Koi bhi decode kar sakta hai. Isliye sensitive data (password) kabhi mat daalo!
+      </div>
+    </div>
+  </div>
+
+  <!-- STEP 3: Verify -->
+  <div id="step3" class="step-panel" style="display:none">
+    <div class="card">
+      <div class="card-title">✅ Step 3: Verify Karo — jwt.decode()</div>
+      <p class="hint">Python mein: <code style="color:var(--green)">data = jwt.decode(token, secret, algorithms=["HS256"])</code></p>
+
+      <div class="field">
+        <label>🔑 Verify ke liye Secret Key (galat bhi try karo!)</label>
+        <input type="text" id="verifySecret" value="mera_secret_key_32chars_long!!"/>
+      </div>
+
+      <button class="btn btn-primary" onclick="verifyToken()">✅ Verify Karo</button>
+
+      <div id="verifyResult" style="margin-top:16px; display:none;"></div>
+
+      <div class="info-box info-green" style="margin-top:16px;">
+        <div style="color:var(--green); margin-bottom:6px; font-weight:700;">🧪 Experiments karo:</div>
+        <div class="exp-list">
+          1️⃣ Sahi secret se verify → <b>✅ Valid</b><br/>
+          2️⃣ Galat secret se verify → <b style="color:var(--red);">🚨 InvalidSignatureError</b><br/>
+          3️⃣ Step 2 pe token tamper karo → phir verify → <b style="color:var(--red);">🚨 Tampered!</b><br/>
+          4️⃣ Expiry 0 hours set karo → <b style="color:var(--yellow);">⏰ ExpiredSignatureError</b>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- STEP 4: Live Code -->
+  <div id="step4" class="step-panel" style="display:none">
+    <div class="card">
+      <div class="card-title">⚡ Real Python Code — Copy Karo, Run Karo</div>
+      <p class="hint">Terminal mein: <code style="color:var(--green)">pip install PyJWT python-dotenv</code></p>
+
+      <div class="code-block"><span class="c-cm"># ============================================
+# JWT Complete Example — MonkeyPatching
+# pip install PyJWT python-dotenv
+# ============================================</span>
+
+<span class="c-kw">import</span> jwt
+<span class="c-kw">import</span> datetime
+<span class="c-kw">import</span> secrets
+<span class="c-kw">import</span> os
+<span class="c-kw">from</span> dotenv <span class="c-kw">import</span> load_dotenv
+
+load_dotenv()
+
+<span class="c-cm"># ✅ Sahi tarika — env se lo, hardcode mat karo</span>
+SECRET = os.<span class="c-fn">getenv</span>(<span class="c-str">"JWT_SECRET_KEY"</span>)
+
+<span class="c-cm"># Key generate karna ho to: secrets.token_hex(32)</span>
+
+
+<span class="c-cm"># ===== 1. TOKEN BANAO (Login pe) =====</span>
+<span class="c-kw">def</span> <span class="c-fn">create_token</span>(user_id, role):
+    payload = {
+        <span class="c-str">"sub"</span>: user_id,
+        <span class="c-str">"role"</span>: role,
+        <span class="c-str">"iat"</span>: datetime.datetime.<span class="c-fn">utcnow</span>(),
+        <span class="c-str">"exp"</span>: datetime.datetime.<span class="c-fn">utcnow</span>()
+              + datetime.timedelta(hours=<span class="c-num">1</span>),
+        <span class="c-str">"iss"</span>: <span class="c-str">"MonkeyPatching-App"</span>
+    }
+    token = jwt.<span class="c-fn">encode</span>(payload, SECRET, algorithm=<span class="c-str">"HS256"</span>)
+    <span class="c-kw">return</span> token
+
+
+<span class="c-cm"># ===== 2. TOKEN VERIFY KARO (Protected route pe) =====</span>
+<span class="c-kw">def</span> <span class="c-fn">verify_token</span>(token):
+    <span class="c-kw">try</span>:
+        data = jwt.<span class="c-fn">decode</span>(
+            token, SECRET,
+            algorithms=[<span class="c-str">"HS256"</span>]
+        )
+        <span class="c-fn">print</span>(<span class="c-str">f"✅ Valid! User: {data['sub']}, Role: {data['role']}"</span>)
+        <span class="c-kw">return</span> data
+
+    <span class="c-kw">except</span> jwt.ExpiredSignatureError:
+        <span class="c-fn">print</span>(<span class="c-str">"⏰ Token expire ho gaya! Dobara login karo."</span>)
+    <span class="c-kw">except</span> jwt.InvalidSignatureError:
+        <span class="c-fn">print</span>(<span class="c-str">"🚨 Signature mismatch! Galat key ya tampered token."</span>)
+    <span class="c-kw">except</span> jwt.InvalidTokenError <span class="c-kw">as</span> e:
+        <span class="c-fn">print</span>(<span class="c-str">f"❌ Invalid token: {e}"</span>)
+
+
+<span class="c-cm"># ===== RUN KARO =====</span>
+token = <span class="c-fn">create_token</span>(<span class="c-str">"rakesh123"</span>, <span class="c-str">"admin"</span>)
+<span class="c-fn">print</span>(<span class="c-str">f"Token: {token[:50]}..."</span>)
+
+<span class="c-fn">verify_token</span>(token)          <span class="c-cm"># ✅ Valid</span>
+</div>
+
+      <div class="info-box info-green" style="margin-top:14px;">
+        <div style="color:var(--green); margin-bottom:8px; font-weight:700;">🧠 Brain Anchor — Yaad Rakhne ka Trick:</div>
+        <div class="exp-list">
+          <b>encode</b> = Taala lagao (login pe) 🔒<br/>
+          <b>decode</b> = Taala kholke check karo (request pe) 🔓<br/>
+          <b>SECRET</b> = Sirf server ke paas chabi — .env mein rakho 🗝️<br/>
+          <b>exp</b> = Ticket ki expiry ⏰
+        </div>
+      </div>
+
+      <div class="info-box info-yellow" style="margin-top:12px; font-size:11px;">
+        <b style="color:var(--yellow);">⚡ Secret Key Best Practice:</b><br/>
+        <code style="color:var(--text);">python -c "import secrets; print(secrets.token_hex(32))"</code><br/>
+        <span style="color:var(--muted);">Yeh command chalao aur output ko .env mein daalo. <b>random</b> module use mat karo — cryptographically secure nahi hai!</span>
+      </div>
+    </div>
+  </div>
+
+  <footer>
+    Made with ❤️ for <a href="#">MonkeyPatching</a> — Learn by Doing
+  </footer>
+</div>
+
+<script>
+// ===== STATE =====
+let currentToken = "";
+let isTampered = false;
+
+// ===== UTILS =====
+function b64url(str) {
+  return btoa(unescape(encodeURIComponent(str)))
+    .replace(/\+/g,"-").replace(/\//g,"_").replace(/=/g,"");
+}
+function fakeSign(header, payload, secret) {
+  const data = b64url(JSON.stringify(header)) + "." + b64url(JSON.stringify(payload));
+  const sig = b64url(secret + "|signed|" + data).slice(0, 43);
+  return data + "." + sig;
+}
+function splitToken(token) {
+  const p = token.split(".");
+  if (p.length !== 3) return null;
+  try {
+    return {
+      header:  JSON.parse(atob(p[0].replace(/-/g,"+").replace(/_/g,"/") + "==")),
+      payload: JSON.parse(atob(p[1].replace(/-/g,"+").replace(/_/g,"/") + "==")),
+      sig: p[2], parts: p
+    };
+  } catch(e) { return null; }
+}
+
+// ===== STEP NAV =====
+function goStep(n) {
+  document.querySelectorAll(".step-panel").forEach((el,i) => {
+    el.style.display = i===n ? "block" : "none";
+  });
+  document.querySelectorAll(".step-btn").forEach((el,i) => {
+    el.classList.toggle("active", i===n);
+  });
+  updatePayloadPreview();
+}
+
+// ===== PAYLOAD PREVIEW =====
+function updatePayloadPreview() {
+  const uid = document.getElementById("userId")?.value || "rakesh123";
+  const role = document.getElementById("role")?.value || "admin";
+  const exp = document.getElementById("expHours")?.value || 1;
+  const preview = {
+    sub: uid, role: role,
+    iat: "ab ka time (Unix)",
+    exp: exp + "h baad",
+    iss: "MonkeyPatching-App"
+  };
+  const el = document.getElementById("payloadJson");
+  if (el) el.textContent = JSON.stringify(preview, null, 2);
+}
+document.addEventListener("input", updatePayloadPreview);
+updatePayloadPreview();
+
+// ===== GENERATE TOKEN =====
+function generateToken() {
+  const uid = document.getElementById("userId").value || "rakesh123";
+  const role = document.getElementById("role").value || "admin";
+  const secret = document.getElementById("secret").value || "secret";
+  const expH = parseInt(document.getElementById("expHours").value) || 1;
+
+  const now = Math.floor(Date.now()/1000);
+  const header = { alg:"HS256", typ:"JWT" };
+  const payload = {
+    sub: uid, role: role,
+    iat: now,
+    exp: now + expH * 3600,
+    iss: "MonkeyPatching-App"
+  };
+
+  currentToken = fakeSign(header, payload, secret);
+  isTampered = false;
+  renderToken();
+  document.getElementById("decodedGrid").style.display = "none";
+  document.getElementById("toVerifyBtn").style.display = "none";
+  document.getElementById("tamperWarn").style.display = "none";
+  document.getElementById("verifyResult").style.display = "none";
+  goStep(2);
+}
+
+// ===== RENDER TOKEN =====
+function renderToken() {
+  if (!currentToken) return;
+  const parts = currentToken.split(".");
+  document.getElementById("tokenDisplay").innerHTML =
+    `<span class="part-h">${parts[0]}</span>` +
+    `<span class="dot">.</span>` +
+    `<span class="part-p">${parts[1]}</span>` +
+    `<span class="dot">.</span>` +
+    `<span class="part-s">${parts[2]}</span>`;
+}
+
+// ===== DECODE =====
+function decodeToken() {
+  const d = splitToken(currentToken);
+  if (!d) return;
+  document.getElementById("decodedHeader").textContent = JSON.stringify(d.header, null, 2);
+  document.getElementById("decodedPayload").textContent = JSON.stringify(d.payload, null, 2);
+  document.getElementById("decodedGrid").style.display = "grid";
+  document.getElementById("toVerifyBtn").style.display = "inline-block";
+  // Sync verify secret
+  const sec = document.getElementById("secret")?.value;
+  if (sec) document.getElementById("verifySecret").value = sec;
+}
+
+// ===== TAMPER =====
+function tamperToken() {
+  if (!currentToken) return;
+  const parts = currentToken.split(".");
+  try {
+    const payload = JSON.parse(atob(parts[1].replace(/-/g,"+").replace(/_/g,"/") + "=="));
+    payload.role = "superadmin_hacked";
+    payload.sub = "hacker";
+    parts[1] = b64url(JSON.stringify(payload));
+    currentToken = parts.join(".");
+    isTampered = true;
+    renderToken();
+    document.getElementById("tamperWarn").style.display = "block";
+    document.getElementById("decodedGrid").style.display = "none";
+    document.getElementById("verifyResult").style.display = "none";
+  } catch(e) {}
+}
+
+// ===== VERIFY =====
+function verifyToken() {
+  if (!currentToken) return;
+  const verSec = document.getElementById("verifySecret").value;
+  const origSec = document.getElementById("secret").value;
+  const d = splitToken(currentToken);
+  if (!d) { showVerifyResult("invalid"); return; }
+
+  const expected = fakeSign(d.header, d.payload, verSec).split(".")[2];
+  const origExpected = fakeSign(d.header, d.payload, origSec).split(".")[2];
+
+  if (isTampered) {
+    showVerifyResult("tampered");
+  } else if (d.sig !== expected) {
+    showVerifyResult("wrongkey");
+  } else {
+    const now = Math.floor(Date.now()/1000);
+    if (d.payload.exp < now) showVerifyResult("expired");
+    else showVerifyResult("valid", d.payload);
+  }
+}
+
+function showVerifyResult(type, payload) {
+  const el = document.getElementById("verifyResult");
+  el.style.display = "block";
+  const msgs = {
+    valid: {
+      cls: "info-green",
+      html: `<div class="result-title" style="color:var(--green)">✅ Token Valid hai!</div>
+             <div style="font-size:12px;color:var(--muted);">User: <b style="color:#fff">${payload?.sub}</b> &nbsp;|&nbsp; Role: <b style="color:#fff">${payload?.role}</b><br/>Server ne access allow kar diya!</div>`
+    },
+    tampered: {
+      cls: "info-red",
+      html: `<div class="result-title" style="color:var(--red)">🚨 InvalidSignatureError!</div>
+             <div style="font-size:12px;color:var(--muted);">Token ke saath chhedkhani hui hai! Signature match nahi kiya.<br/>Server ne access <b style="color:var(--red)">DENY</b> kar diya.</div>`
+    },
+    wrongkey: {
+      cls: "info-red",
+      html: `<div class="result-title" style="color:var(--red)">🚨 InvalidSignatureError!</div>
+             <div style="font-size:12px;color:var(--muted);">Galat secret key use ki! Signature verify nahi hua.<br/>Python mein: <code style="color:var(--red)">jwt.exceptions.InvalidSignatureError</code></div>`
+    },
+    expired: {
+      cls: "info-yellow",
+      html: `<div class="result-title" style="color:var(--yellow)">⏰ ExpiredSignatureError!</div>
+             <div style="font-size:12px;color:var(--muted);">Token ki expiry ho gayi. User ko dobara login karna hoga.<br/>Python mein: <code style="color:var(--yellow)">jwt.exceptions.ExpiredSignatureError</code></div>`
+    },
+    invalid: {
+      cls: "info-red",
+      html: `<div class="result-title" style="color:var(--red)">❌ InvalidTokenError!</div>
+             <div style="font-size:12px;color:var(--muted);">Token format bilkul galat hai.</div>`
+    }
+  };
+  const m = msgs[type];
+  el.className = "info-box " + m.cls;
+  el.innerHTML = m.html;
+}
+
+// Init
+goStep(0);
+</script>
+</body>
+</html>
